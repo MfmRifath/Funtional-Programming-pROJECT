@@ -1,0 +1,10 @@
+# GHC build artifacts
+*.o
+*.hi
+*.dyn_o
+*.dyn_hi
+demo
+
+# Python
+__pycache__/
+*.pyc

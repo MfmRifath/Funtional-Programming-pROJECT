@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Type-Safe Arithmetic Expression Interpreter in Haskell</title>
+<style>
+@page { size: A4; margin: 14mm 16mm; }
+
+:root {
+  --ink: #16181d;
+  --muted: #5b6270;
+  --rule: #c9cdd6;
+  --code-bg: #f4f5f7;
+  --code-ink: #1f2937;
+}
+
+* { box-sizing: border-box; }
+
+/* Base styles target print. The @page margin supplies all the page padding, so
+   body adds none of its own -- doubling them up is what pushes the report onto
+   a fifth page. Screen-only framing lives in the @media screen block below. */
+body {
+  font-family: "DejaVu Serif", Georgia, "Times New Roman", serif;
+  font-size: 9.5pt;
+  line-height: 1.33;
+  color: var(--ink);
+  margin: 0;
+  padding: 0;
+  text-align: justify;
+  hyphens: auto;
+}
+
+h1 {
+  font-size: 14.5pt;
+  line-height: 1.25;
+  margin: 0 0 1.6mm;
+  text-align: left;
+}
+
+h2 {
+  font-size: 11pt;
+  margin: 4.4mm 0 1.6mm;
+  padding-bottom: 0.8mm;
+  border-bottom: 0.4pt solid var(--rule);
+  text-align: left;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+p { margin: 0 0 2.1mm; orphans: 2; widows: 2; }
+
+hr {
+  border: 0;
+  border-top: 0.4pt solid var(--rule);
+  margin: 2mm 0 3mm;
+}
+
+/* The subtitle block under the title. */
+h1 + p { color: var(--muted); text-align: left; }
+
+ul, ol { margin: 0 0 2.2mm; padding-left: 5.5mm; }
+li { margin-bottom: 0.9mm; }
+
+code {
+  font-family: "DejaVu Sans Mono", "Liberation Mono", Consolas, monospace;
+  font-size: 0.86em;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  padding: 0.3mm 0.9mm;
+  border-radius: 1.2pt;
+  /* pre-wrap, not nowrap: a long span such as a quoted error message can then
+     break at its spaces instead of forcing a short line and stretched
+     justification, while identifiers (having no spaces) still never split. */
+  white-space: pre-wrap;
+}
+
+pre {
+  font-family: "DejaVu Sans Mono", "Liberation Mono", Consolas, monospace;
+  font-size: 7.5pt;
+  line-height: 1.28;
+  background: var(--code-bg);
+  border-left: 1.6pt solid var(--rule);
+  margin: 0 0 2.4mm;
+  padding: 1.8mm 2.4mm;
+  overflow-x: auto;
+  white-space: pre;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+pre code {
+  background: none;
+  padding: 0;
+  font-size: inherit;
+  white-space: pre;
+  border-radius: 0;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 8.2pt;
+  margin: 0 0 2.4mm;
+  text-align: left;
+}
+
+thead { display: table-header-group; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+
+th, td {
+  border-bottom: 0.3pt solid var(--rule);
+  padding: 0.7mm 1.4mm;
+  text-align: left;
+  vertical-align: top;
+}
+
+th { border-bottom-width: 0.8pt; font-weight: bold; }
+
+table code { white-space: pre-wrap; background: none; padding: 0; }
+
+blockquote {
+  margin: 2.4mm 0;
+  padding: 2mm 2.6mm;
+  border-left: 1.6pt solid var(--rule);
+  background: #fafbfc;
+  font-size: 9pt;
+  text-align: left;
+}
+
+blockquote p:last-child, blockquote ul:last-child { margin-bottom: 0; }
+
+strong { font-weight: bold; }
+
+/* Written as <!-- pagebreak --> in the Markdown. Used to start Parts D and E on
+   a fresh page, since the brief caps each of them at one page. */
+.page-break { height: 0; break-before: page; page-break-before: always; }
+/* A heading that starts a fresh page needs no leading gap -- the @page margin
+   already provides it, and reclaiming this buys a few lines on a tight page. */
+.page-break + h2 { margin-top: 0; }
+@media screen { .page-break { border-top: 1pt dashed var(--rule); margin: 6mm 0; } }
+
+/* On screen only, frame the text as a page. None of this reaches the PDF. */
+@media screen {
+  body {
+    max-width: 176mm;
+    margin: 8mm auto;
+    padding: 12mm 10mm 16mm;
+    background: #fff;
+    box-shadow: 0 0 0 1px #e6e8ec;
+  }
+}
+</style>
+</head>
+<body>
+<h1>A Type-Safe Arithmetic Expression Interpreter in Haskell</h1>
+<p><strong>EC 8206 — Functional Programming · Project Assignment (20%)</strong> Department of Electrical and Information Engineering, University of Ruhuna</p>
+<hr>
+<h2>1. What was built</h2>
+<p>An arithmetic expression interpreter in Haskell. <code>Expr.hs</code> holds the algebraic data types, the evaluator <code>eval</code>, the rewriting pass <code>simplify</code> and five higher-order functions over lists of expressions; <code>Main.hs</code> prints every sample evaluation as an expected-vs-actual table and checks it, exiting non-zero on any failure. <code>Expr</code> has eight constructors — numeric literals, variable references, the four arithmetic operators, and two extension constructors: <code>Let</code> for local bindings, and <code>If</code>, whose condition is drawn from a <em>separate</em> boolean type <code>BExpr</code>. The brief asks for one extension; both are included because the second type is what makes §5's argument about booleans and numbers concrete rather than hypothetical.</p>
+<pre><code>data Expr = Lit Double | Var String
+          | Add Expr Expr | Sub Expr Expr | Mul Expr Expr | Div Expr Expr
+          | Let String Expr Expr        -- Let x rhs body
+          | If  BExpr Expr Expr         -- condition is a BExpr, not an Expr
+
+data BExpr = BLit Bool | BNot BExpr | BAnd BExpr BExpr | BOr BExpr BExpr
+           | BLt Expr Expr | BGt Expr Expr | BEq Expr Expr
+
+type Env = [(String, Double)]
+
+eval :: Env -&gt; Expr -&gt; Either String Double</code></pre>
+<p>A third file, <code>imperative/eval_imperative.py</code>, is the imperative counterpart discussed in §4 — a runnable program, not an illustration.</p>
+<h2>2. How to run</h2>
+<pre><code>ghc -Wall -Wincomplete-patterns -o demo Main.hs &amp;&amp; ./demo   # compile and self-check
+runghc Main.hs                                              # or run directly
+python3 imperative/eval_imperative.py                       # the Part D counterpart</code></pre>
+<p>Everything used is in <code>base</code>, so no <code>.cabal</code> file, package manager or network access is required. The build is warning-free with <code>-Wincomplete-patterns</code> on — which matters, because §4's claim that a forgotten constructor is a compile-time error is only checkable with that flag enabled.</p>
+<h2>3. Sample evaluations</h2>
+<p>Produced by <code>./demo</code>; expected values are written out in <code>Main.hs</code> and compared against what <code>eval</code> returns. Note that failures come back as ordinary values, so they can be tabulated in the same column as successes.</p>
+<p><strong>Evaluation</strong> (environment <code>[x = 3, y = 4, rate = 1.5]</code>; <code>z</code> is deliberately unbound):</p>
+<table>
+<thead><tr>
+<th>Expression</th>
+<th>Expected</th>
+<th>Actual</th>
+<th>Check</th>
+</tr></thead>
+<tbody>
+<tr><td><code>3 + 4 * 2</code></td><td>11</td><td>11</td><td>PASS</td></tr>
+<tr><td><code>rate * (x + y)</code></td><td>10.5</td><td>10.5</td><td>PASS</td></tr>
+<tr><td><code>10 / 4</code></td><td>2.5</td><td>2.5</td><td>PASS</td></tr>
+<tr><td><code>let n = 5 in n * n</code></td><td>25</td><td>25</td><td>PASS</td></tr>
+<tr><td><code>(let x = 10 in x) + x</code></td><td>13</td><td>13</td><td>PASS</td></tr>
+<tr><td><code>if y &gt; x then 1 else 0</code></td><td>1</td><td>1</td><td>PASS</td></tr>
+<tr><td><code>if x &lt; y &amp;&amp; not false then 1 / 2 else 0</code></td><td>0.5</td><td>0.5</td><td>PASS</td></tr>
+<tr><td><code>if true then 1 else 1 / 0</code></td><td>1</td><td>1</td><td>PASS</td></tr>
+<tr><td><code>10 / 0</code></td><td>division by zero: 10 / 0</td><td>division by zero: 10 / 0</td><td>PASS</td></tr>
+<tr><td><code>10 / (x - 3)</code></td><td>division by zero: 10 / (x - 3)</td><td>division by zero: 10 / (x - 3)</td><td>PASS</td></tr>
+<tr><td><code>z</code></td><td>undefined variable: z</td><td>undefined variable: z</td><td>PASS</td></tr>
+<tr><td><code>1 + 2 * z</code></td><td>undefined variable: z</td><td>undefined variable: z</td><td>PASS</td></tr>
+<tr><td><code>let d = 0 in 1 / d</code></td><td>division by zero: 1 / d</td><td>division by zero: 1 / d</td><td>PASS</td></tr>
+</tbody>
+</table>
+<p>Four rows do more than check arithmetic. <code>(let x = 10 in x) + x</code> gives 13, not 20, because the inner binding extends a <em>new</em> environment and cannot escape its body. <code>if true then 1 else 1 / 0</code> succeeds because only the branch taken is evaluated. <code>10 / (x - 3)</code> has a divisor that is zero only after evaluation. And <code>1 + 2 * z</code> shows a failure three levels down reaching the top with no plumbing at the intermediate nodes.</p>
+<p><strong>Simplification.</strong> The <code>meaning</code> column re-evaluates both the original and the rewritten expression and confirms they still produce the same result — possible only because <code>simplify</code> returns a new tree instead of modifying its argument.</p>
+<table>
+<thead><tr>
+<th>Before</th>
+<th>Simplified</th>
+<th>Meaning</th>
+<th>Check</th>
+</tr></thead>
+<tbody>
+<tr><td><code>x + 0</code></td><td><code>x</code></td><td>same</td><td>PASS</td></tr>
+<tr><td><code>x * 1 + 0</code></td><td><code>x</code></td><td>same</td><td>PASS</td></tr>
+<tr><td><code>2 * 3 + 4</code></td><td><code>10</code></td><td>same</td><td>PASS</td></tr>
+<tr><td><code>5 * 0</code></td><td><code>0</code></td><td>same</td><td>PASS</td></tr>
+<tr><td><code>1 / 0 * 0</code></td><td><code>1 / 0 * 0</code></td><td>same</td><td>PASS</td></tr>
+<tr><td><code>1 / 0</code></td><td><code>1 / 0</code></td><td>same</td><td>PASS</td></tr>
+<tr><td><code>let n = 1 + 0 in n * 1</code></td><td><code>let n = 1 in n</code></td><td>same</td><td>PASS</td></tr>
+<tr><td><code>if not false then x + 0 else y * 1</code></td><td><code>if true then x else y</code></td><td>same</td><td>PASS</td></tr>
+</tbody>
+</table>
+<p>The last four rows matter most: <code>1 / 0 * 0</code> is left alone rather than rewritten to <code>0</code> and <code>1 / 0</code> is not folded, so both still fail when evaluated (see §5), while the final two show the pass reaching inside <code>Let</code> bodies and <code>If</code> branches and folding a condition.</p>
+<p><strong>Higher-order functions</strong>, over the batch <code>[1 + 2, 1 / 0, x, z, y * 2]</code>:</p>
+<pre><code>evalAll      (map)    : [3, division by zero: 1 / 0, 3, undefined variable: z, 8]
+evalBatch    (rights) : [3, 3, 8]
+evalStats    (foldr)  : 3 succeeded, 2 failed
+evalErrors   (lefts)  : division by zero: 1 / 0; undefined variable: z
+failingExprs (filter) : 1 / 0, z</code></pre>
+<p>All five are built from the single partial application <code>eval env</code>, which is what lets one two-argument function serve <code>map</code>, <code>filter</code> and <code>foldr</code> unchanged.</p>
+<p>The complete run reports <strong>35 of 35 checks passed</strong> and exits with status 0.</p>
+<div class="page-break"></div>
+<h2>4. Part D — Comparison with an imperative implementation</h2>
+<p>The core of <code>eval</code>, written imperatively; the full version, with the two deliberately broken variants referred to below, is in <code>imperative/eval_imperative.py</code>.</p>
+<pre><code>def eval_exc(node, env):                       # env is a mutable dict
+    tag = node[0]
+    if   tag == "lit": return node[1]
+    elif tag == "var":
+        if node[1] not in env:
+            raise EvalError("undefined variable: " + node[1])
+        return env[node[1]]
+    elif tag == "add": return eval_exc(node[1], env) + eval_exc(node[2], env)
+    elif tag == "sub": return eval_exc(node[1], env) - eval_exc(node[2], env)   # "mul" likewise
+    elif tag == "div":
+        num, den = eval_exc(node[1], env), eval_exc(node[2], env)
+        if den == 0: raise EvalError("division by zero")
+        return num / den
+    elif tag == "let":
+        name, value = node[1], eval_exc(node[2], env)
+        had, saved = name in env, env.get(name)         # save
+        env[name] = value                               # mutate
+        try:     return eval_exc(node[3], env)
+        finally:                                        # restore
+            if had: env[name] = saved
+            else:   del env[name]
+    else: raise EvalError("unknown node tag: " + repr(tag))</code></pre>
+<p><strong>How errors are represented and propagated.</strong> In Haskell the possibility of failure is part of the type: <code>eval :: Env -&gt; Expr -&gt; Either String Double</code>. A caller cannot reach the <code>Double</code> without saying what to do when there isn't one, so the check cannot be skipped by accident; inside <code>eval</code>, <code>Either</code>'s monad instance does the propagation — in <code>x &lt;- eval env a</code>, a <code>Left</code> abandons the rest of the block and becomes the result. Python's <code>def eval_exc(node, env)</code> advertises nothing, and a caller who omits the <code>try/except</code> gets a traceback rather than a compile error. I also wrote <code>eval_sentinel</code>, returning <code>(ok, value)</code> pairs — the direct analogue of <code>Either</code>. It needs four explicit <code>if not ok: return</code> checks, and deleting any one lets an error message travel onward <em>as a number</em>: exactly the failure mode <code>Either</code> makes unwritable. Because errors are ordinary values rather than control flow, they can also be handled as data — <code>evalErrors env = lefts . map (eval env)</code> collects every failure in a batch in one line, where the loop version needs a <code>try/except</code> inside it and four mutable accumulators.</p>
+<p><strong>Where mutable state appears.</strong> In the Haskell version, nowhere. <code>Let</code> is <code>eval ((x, v) : env) body</code>: the binding is <em>consed</em> onto a new list, and the caller's <code>env</code> is not merely unmodified but unreachable from anything the callee does, so the binding's scope is exactly the subtree that list is passed to. The Python version must assign into a shared dictionary, destroying the name's previous meaning, so correctness rests on six lines of save/restore wrapped in <code>try/finally</code>. <code>eval_leaky</code> omits the restore — one line — and on <code>(let x = 10 in x) + x</code> with an outer <code>x = 3</code> it returns <strong>20</strong> instead of 13, leaving <code>env["x"]</code> corrupted at 10 for every later evaluation. Haskell has no restore step to forget.</p>
+<p><strong>What the type checker rules out before the program runs.</strong> Three classes of bug are simply unavailable. <em>Malformed trees</em>: <code>Add (Lit 1) "x"</code>, <code>Add (Lit 1)</code> and <code>Lit "3"</code> are all rejected, whereas the tuples <code>("add", 1.0, "x")</code> and <code>("add", ("lit", 1.0))</code> are ordinary Python values that fail only if control reaches them. <em>Confusing booleans with numbers</em>: <code>BExpr</code> is a different type from <code>Expr</code> with no coercion between them, so <code>If (Lit 1) t e</code> and <code>Add (BLit True) e</code> do not compile — Python's truthiness happily runs <code>("if", ("lit", 1.0), …)</code>. <em>Forgotten cases</em>: deleting the <code>Sub</code> equation from a copy of <code>Expr.hs</code> and recompiling names the omission, before anything runs:</p>
+<pre><code>ExprBroken.hs:104:1: warning: [GHC-62161] [-Wincomplete-patterns]
+    Pattern match(es) are non-exhaustive
+    In an equation for ‘eval’:
+        Patterns of type ‘Env’, ‘Expr’ not matched: _ (Sub _ _)</code></pre>
+<p>In Python the same omission is invisible: with no final <code>else</code>, <code>eval_missing_case</code> returns <code>None</code> for every subtraction, and the mistake surfaces in the <em>parent</em> node as <code>TypeError: unsupported operand type(s) for +: 'float' and 'NoneType'</code> — the wrong place, and only on runs that exercise it.</p>
+<p>What it does <em>not</em> rule out matters too: <code>Div (Lit 1) (Lit 0)</code> is a well-typed <code>Expr</code> — which is exactly why <code>eval</code> returns <code>Either String Double</code>.</p>
+<div class="page-break"></div>
+<h2>5. Part E — Reflection</h2>
+<p><strong>Pure functions.</strong> <code>eval :: Env -&gt; Expr -&gt; Either String Double</code> has no <code>IO</code> in it, and in Haskell that is a guarantee rather than a convention: evaluating it cannot read a file, print, consult a clock or touch a global. Three consequences appear directly in this project. Because <code>eval env e</code> always denotes the same value, it can be replaced by that value anywhere — which is what makes the self-check in <code>Main.hs</code> legitimate, since it evaluates both the original and the simplified expression and compares them, with no risk of the first evaluation disturbing the second. Because neither operand can affect the other, evaluation order is irrelevant, and <code>binop</code> can be written <code>f &lt;$&gt; eval env a &lt;*&gt; eval env b</code> without deciding which side runs first. And because there is no hidden state, the tests need no fixture or teardown: the cases in <code>Main.hs</code> are literal expressions paired with literal expected answers. Python's <code>eval_exc</code> has the same <em>shape</em> but is not pure — it writes into <code>env</code>, so calling it twice on the same arguments is not guaranteed to give the same answer, as <code>eval_leaky</code> shows.</p>
+<p><strong>Immutability.</strong> Two places make it concrete. First the <code>Let</code> case: <code>eval ((x, v) : env) body</code> <em>constructs</em> rather than assigns, so afterwards the original <code>env</code> still describes exactly what it did before, and the new list shares its tail with the old one — cheap as well as safe. Because <code>lookup</code> returns the first match and the new pair sits at the front, shadowing falls out for free; because the extended list is passed only to <code>body</code>, the binding cannot escape its scope. The sample <code>(let x = 10 in x) + x</code> evaluating to 13 rather than 20 is that property being observed. Second, <code>simplify :: Expr -&gt; Expr</code> returns a new tree and leaves its argument alone, which is what allows the original and the rewritten expression to be held at once and checked for equal meaning. A <code>simplify</code> that edited in place would have destroyed the thing the check compares against.</p>
+<p><strong>Why the shape of <code>Expr</code> rules out invalid expressions.</strong> <code>Expr</code> is a sum of products: eight alternatives, each with a fixed number of fields of fixed type. An ill-formed expression is therefore not a value that exists — no <code>Add</code> with one operand, no <code>Lit</code> holding a string, no node with a missing child — so <code>eval</code> needs no defensive checks against any of them. Splitting the language into two types sharpens this: since <code>If</code>'s condition field has type <code>BExpr</code>, and <code>BExpr</code> and <code>Expr</code> are unrelated, "used a number as a condition" and "added a boolean to a number" are not runtime bugs to test for but sentences the language cannot express. And because a value of type <code>Expr</code> is exactly one of eight known shapes, exhaustiveness is checkable: <code>eval</code>, <code>simplify</code>, <code>cannotFail</code> and <code>render</code> each have one equation per constructor and no catch-all, so a ninth constructor produces a compile error at each of the four places needing an update instead of four silent wrong answers.</p>
+<p><strong>Where static typing stops.</strong> Two limits deserve stating. Division by zero and unbound variables are well-typed, so they are handled by <code>Either</code> at run time instead. More sharply: <code>Expr -&gt; Expr</code> is satisfied by <em>any</em> function from expressions to expressions, sound or not. Nothing in that type stops <code>simplify</code> rewriting <code>x * 0</code> to <code>0</code>, and on <code>(1 / 0) * 0</code> that rewrite silently turns <code>Left "division by zero: 1 / 0"</code> into <code>Right 0</code>. I guard the rule with <code>cannotFail</code>, which conservatively reports whether a subtree can fail whatever the environment, and §3 confirms the rewrite is withheld in exactly that case. But that is a proof obligation discharged by reasoning about the code, not by the compiler — the clearest illustration here of where the type checker's guarantees end and the programmer's responsibility begins.</p>
+<h2>6. References and acknowledgements</h2>
+<ol>
+<li>Hutton, G. <em>Programming in Haskell</em>, 2nd ed. Cambridge University Press, 2016. Chapter 8 ("Declaring types and classes") is the source of the <code>Expr</code>-plus-recursive-<code>eval</code> pattern this project is built on.</li>
+<li><em>GHC User's Guide</em>, §"Warnings and sanity-checking", for <code>-Wall</code> and <code>-Wincomplete-patterns</code>.</li>
+</ol>
+<blockquote><p><strong>Declaration — complete before submitting.</strong> §7 of the brief requires that external code and references be cited, and that AI-generated code be attributed. Record below, accurately and in line with departmental policy, what assistance was used and for what, then delete this line.</p>
+<ul>
+<li>Assistance used: ______________________________________________</li>
+<li>Scope (design, drafting, code generation, review): ______________</li>
+</ul></blockquote>
+</body>
+</html>
